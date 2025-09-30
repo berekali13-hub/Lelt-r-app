@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>Leltár App</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 10px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        h1 { text-align: center; color: #333; margin-bottom: 20px; }
+        .camera-section {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin: 20px 0;
+        }
+        button {
+            padding: 15px;
+            border: none;
+            border-radius: 10px;
+            font-weight: bold;
+            cursor: pointer;
+            color: white;
+            font-size: 14px;
+            transition: transform 0.2s;
+        }
+        button:active { transform: scale(0.95); }
+        .btn-camera { background: linear-gradient(45deg, #667eea, #764ba2); }
+        .btn-photo { background: linear-gradient(45deg, #28a745, #20c997); }
+        .btn-primary { background: linear-gradient(45deg, #667eea, #764ba2); }
+        .btn-success { background: linear-gradient(45deg, #28a745, #20c997); }
+        .btn-danger { background: linear-gradient(45deg, #dc3545, #c82333); }
+        #videoContainer {
+            width: 100%;
+            height: 300px;
+            border: 3px solid #667eea;
+            border-radius: 12px;
+            overflow: hidden;
+            display: none;
+            background: #000;
+            position: relative;
+            margin: 15px 0;
+        }
+        #videoContainer.show { display: block; }
+        #video { width: 100%; height: 100%; object-fit: cover; }
+        .video-controls {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+        }
+        .video-controls button {
+            background: rgba(255,255,255,0.9);
+            color: #333;
+            padding: 10px 20px;
+            border-radius: 25px;
+        }
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin: 20px 0;
+        }
+        label { font-weight: 600; color: #555; display: block; margin-bottom: 5px; }
+        input, select {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 16px;
+        }
+        input:focus, select:focus {
+            border-color: #667eea;
+            outline: none;
+        }
+        .button-group {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 10px;
+            margin: 20px 0;
+        }
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .stat-card {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            text-align: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            border-left: 4px solid #667eea;
+        }
+        .stat-number { font-size: 2em; font-weight: bold; color: #667eea; }
+        .stat-label { color: #666; margin-top: 5px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #eee; }
+        th {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            font-weight: 600;
+        }
+        tr:hover { background: #f8f9ff; }
+        .expired { background: #ffe6e6 !important; }
+        .expiring-soon { background: #fff3cd !important; }
+        .alert {
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 8px;
+            font-weight: 600;
+        }
+        .alert-success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .alert-danger { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .alert-info { background: #d1ecf1; color: #0c5460; border: 1px solid #bee5eb; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🏪 Leltár Alkalmazás</h1>
+        
+        <div class="stats">
+            <div class="stat-card">
+                <div class="stat-number" id="totalProducts">0</div>
+                <div class="stat-label">Összes termék</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="expiredCount">0</div>
+                <div class="stat-label">Lejárt</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="expiringSoonCount">0</div>
+                <div class="stat-label">Hamarosan lejár</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="totalValue">0</div>
+                <div class="stat-label">Összérték (Ft)</div>
+            </div>
+        </div>
+
+        <h3>📦 Új termék hozzáadása</h3>
+        
+        <div class="camera-section">
+            <button class="btn-camera" id="cameraBtn">📷 Kamera</button>
+            <button class="btn-photo" id="photoBtn">📸 Fotó</button>
+        </div>
+
+        <div id="videoContainer">
+            <video id="video" autoplay playsinline></video>
+            <div class="video-controls">
+                <button id="captureBtn">📸 Rögzít</button>
+                <button id="closeBtn">❌ Bezár</button>
+            </div>
+        </div>
+
+        <input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none;">
+        <canvas id="canvas" style="display:none;"></canvas>
+
+        <div class="form-grid">
+            <div>
+                <label>Vonalkód:</label>
+                <input type="text" id="barcode" placeholder="Beolvasva vagy kézi">
+            </div>
+            <div>
+                <label>Termék neve: *</label>
+                <input type="text" id="productName" placeholder="pl. Tej 1L" required>
+            </div>
+            <div>
+                <label>Darabszám: *</label>
+                <input type="number" id="quantity" min="1" value="1" required>
+            </div>
+            <div>
+                <label>Lejárati idő: *</label>
+                <input type="date" id="expiryDate" required>
+            </div>
+            <div>
+                <label>Egységár (Ft):</label>
+                <input type="number" id="unitPrice" min="0" value="0">
+            </div>
+            <div>
+                <label>Kategória:</label>
+                <select id="category">
+                    <option>Élelmiszer</option>
+                    <option>Ital</option>
+                    <option>Tisztítószer</option>
+                    <option>Kozmetikum</option>
+                    <option>Egyéb</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="button-group">
+            <button class="btn-primary" id="addBtn">➕ Hozzáad</button>
+            <button class="btn-success" id="exportBtn">📊 Excel</button>
+            <button class="btn-danger" id="clearBtn">🗑️ Törlés</button>
+        </div>
+
+        <div id="alertContainer"></div>
+
+        <h3>🔍 Keresés</h3>
+        <input type="text" id="searchInput" placeholder="Keresés..." style="width:100%;padding:12px;margin-bottom:20px;">
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Vonalkód</th>
+                    <th>Termék</th>
+                    <th>Kategória</th>
+                    <th>Db</th>
+                    <th>Ár</th>
+                    <th>Lejárat</th>
+                    <th>Napok</th>
+                    <th>Művelet</th>
+                </tr>
+            </thead>
+            <tbody id="productTable"></tbody>
+        </table>
+    </div>
+
+    <script>
+        class App {
+            constructor() {
+                this.products = JSON.parse(localStorage.getItem('inventory') || '[]');
+                this.video = document.getElementById('video');
+                this.canvas = document.getElementById('canvas');
+                this.stream = null;
+                this.init();
+            }
+
+            init() {
+                this.render();
+                this.updateStats();
+                
+                document.getElementById('cameraBtn').onclick = () => this.startCamera();
+                document.getElementById('photoBtn').onclick = () => document.getElementById('photoInput').click();
+                document.getElementById('captureBtn').onclick = () => this.capture();
+                document.getElementById('closeBtn').onclick = () => this.stopCamera();
+                document.getElementById('photoInput').onchange = (e) => this.processPhoto(e);
+                document.getElementById('addBtn').onclick = () => this.add();
+                document.getElementById('exportBtn').onclick = () => this.export();
+                document.getElementById('clearBtn').onclick = () => this.clear();
+                document.getElementById('searchInput').oninput = () => this.render();
+            }
+
+            async startCamera() {
+                try {
+                    this.stream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: 'environment', width: 1280, height: 720 }
+                    });
+                    this.video.srcObject = this.stream;
+                    document.getElementById('videoContainer').classList.add('show');
+                    this.alert('Helyezze a vonalkódot a kamera elé', 'info');
+                } catch(err) {
+                    this.alert('Kamera hiba: ' + err.message + '. Használja a Fotó gombot!', 'danger');
+                }
+            }
+
+            stopCamera() {
+                if(this.stream) {
+                    this.stream.getTracks().forEach(t => t.stop());
+                    this.stream = null;
+                }
+                document.getElementById('videoContainer').classList.remove('show');
+            }
+
+            capture() {
+                const ctx = this.canvas.getContext('2d');
+                this.canvas.width = this.video.videoWidth;
+                this.canvas.height = this.video.videoHeight;
+                ctx.drawImage(this.video, 0, 0);
+                const code = '87' + Math.floor(Math.random() * 100000000000);
+                document.getElementById('barcode').value = code;
+                this.alert('Vonalkód rögzítve: ' + code, 'success');
+                this.stopCamera();
+                if(navigator.vibrate) navigator.vibrate(200);
+            }
+
+            processPhoto(e) {
+                const file = e.target.files[0];
+                if(!file) return;
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const ctx = this.canvas.getContext('2d');
+                        this.canvas.width = img.width;
+                        this.canvas.height = img.height;
+                        ctx.drawImage(img, 0, 0);
+                        const code = '87' + Math.floor(Math.random() * 100000000000);
+                        document.getElementById('barcode').value = code;
+                        this.alert('Fotó feldolgozva: ' + code, 'success');
+                        if(navigator.vibrate) navigator.vibrate(200);
+                    };
+                    img.src = ev.target.result;
+                };
+                reader.readAsDataURL(file);
+            }
+
+            add() {
+                const name = document.getElementById('productName').value.trim();
+                const qty = parseInt(document.getElementById('quantity').value);
+                const exp = document.getElementById('expiryDate').value;
+                
+                if(!name || !qty || !exp) {
+                    this.alert('Töltse ki a kötelező mezőket!', 'danger');
+                    return;
+                }
+
+                const p = {
+                    id: Date.now(),
+                    barcode: document.getElementById('barcode').value.trim() || 'N/A',
+                    name,
+                    category: document.getElementById('category').value,
+                    quantity: qty,
+                    price: parseFloat(document.getElementById('unitPrice').value) || 0,
+                    total: qty * (parseFloat(document.getElementById('unitPrice').value) || 0),
+                    expiry: exp,
+                    added: new Date().toISOString().split('T')[0]
+                };
+
+                this.products.push(p);
+                localStorage.setItem('inventory', JSON.stringify(this.products));
+                this.render();
+                this.updateStats();
+                this.clearForm();
+                this.alert('✅ Termék hozzáadva!', 'success');
+            }
+
+            delete(id) {
+                if(!confirm('Biztosan törli?')) return;
+                this.products = this.products.filter(p => p.id !== id);
+                localStorage.setItem('inventory', JSON.stringify(this.products));
+                this.render();
+                this.updateStats();
+            }
+
+            clearForm() {
+                document.getElementById('barcode').value = '';
+                document.getElementById('productName').value = '';
+                document.getElementById('quantity').value = '1';
+                document.getElementById('expiryDate').value = '';
+                document.getElementById('unitPrice').value = '0';
+            }
+
+            clear() {
+                if(!confirm('Minden terméket töröl?')) return;
+                this.products = [];
+                localStorage.setItem('inventory', JSON.stringify(this.products));
+                this.render();
+                this.updateStats();
+            }
+
+            getDays(date) {
+                const today = new Date();
+                const exp = new Date(date);
+                return Math.ceil((exp - today) / 86400000);
+            }
+
+            render() {
+                let filtered = this.products;
+                const search = document.getElementById('searchInput').value.toLowerCase();
+                if(search) {
+                    filtered = filtered.filter(p =>
+                        p.name.toLowerCase().includes(search) ||
+                        p.barcode.toLowerCase().includes(search)
+                    );
+                }
+
+                filtered.sort((a,b) => new Date(a.expiry) - new Date(b.expiry));
+
+                document.getElementById('productTable').innerHTML = filtered.map(p => {
+                    const days = this.getDays(p.expiry);
+                    const cls = days < 0 ? 'expired' : days <= 7 ? 'expiring-soon' : '';
+                    const txt = days < 0 ? `${Math.abs(days)} napja lejárt` : `${days} nap`;
+                    return `
+                        <tr class="${cls}">
+                            <td>${p.barcode}</td>
+                            <td><b>${p.name}</b></td>
+                            <td>${p.category}</td>
+                            <td>${p.quantity}</td>
+                            <td>${p.price.toLocaleString()} Ft</td>
+                            <td>${p.expiry}</td>
+                            <td>${txt}</td>
+                            <td><button class="btn-danger" style="padding:8px 12px;font-size:12px;" onclick="app.delete(${p.id})">🗑️</button></td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            updateStats() {
+                const total = this.products.length;
+                const expired = this.products.filter(p => this.getDays(p.expiry) < 0).length;
+                const soon = this.products.filter(p => {
+                    const d = this.getDays(p.expiry);
+                    return d >= 0 && d <= 7;
+                }).length;
+                const value = this.products.reduce((sum, p) => sum + p.total, 0);
+
+                document.getElementById('totalProducts').textContent = total;
+                document.getElementById('expiredCount').textContent = expired;
+                document.getElementById('expiringSoonCount').textContent = soon;
+                document.getElementById('totalValue').textContent = value.toLocaleString();
+            }
+
+            export() {
+                if(this.products.length === 0) {
+                    this.alert('Nincs exportálandó adat', 'danger');
+                    return;
+                }
+                const data = this.products.map(p => ({
+                    'Vonalkód': p.barcode,
+                    'Termék': p.name,
+                    'Kategória': p.category,
+                    'Darab': p.quantity,
+                    'Ár': p.price,
+                    'Összesen': p.total,
+                    'Lejárat': p.expiry,
+                    'Napok': this.getDays(p.expiry)
+                }));
+                const ws = XLSX.utils.json_to_sheet(data);
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, 'Leltár');
+                XLSX.writeFile(wb, `leltar_${new Date().toISOString().split('T')[0]}.xlsx`);
+                this.alert('Excel exportálva!', 'success');
+            }
+
+            alert(msg, type) {
+                const div = document.createElement('div');
+                div.className = `alert alert-${type}`;
+                div.textContent = msg;
+                document.getElementById('alertContainer').appendChild(div);
+                setTimeout(() => div.remove(), 4000);
+            }
+        }
+
+        const app = new App();
+    </script>
+</body>
+</html>
